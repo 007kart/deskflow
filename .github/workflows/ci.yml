@@ -58,14 +58,15 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    env:
+      SESSION_SECRET: ci-session-secret-that-is-at-least-32-characters
     steps:
       - uses: actions/checkout@v4
       - name: Build the image and start the stack
-        env:
-          SESSION_SECRET: ci-session-secret-that-is-at-least-32-characters
         run: docker compose up --build -d
       - name: Health check
-        run: curl --fail --retry 10 --retry-delay 3 --retry-connrefused http://localhost:3000/api/health
+        # The port can accept a connection before Next.js is ready and reset it, so retry on every error.
+        run: curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://localhost:3000/api/health
       - name: Logs on failure
         if: failure()
         run: docker compose logs
