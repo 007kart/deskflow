@@ -54,6 +54,7 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[id]">)
 
   const staff = isStaff(user.role);
   const showAi = canUseAiAssist(user);
+  const aiOn = isAiConfigured();
   const [comments, events, assignable, summary, similar] = await Promise.all([
     listComments(user, id),
     listEvents(user, id),
@@ -109,7 +110,7 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[id]">)
                 ticketId={ticket.id}
                 summary={summary?.summary ?? null}
                 summarizedAt={summary?.summarizedAt ?? null}
-                enabled={isAiConfigured()}
+                enabled={aiOn}
               />
             </section>
           ) : null}
@@ -203,7 +204,7 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[id]">)
             ) : null}
           </section>
 
-          {showAi && similar ? (
+          {showAi && similar && (similar.indexed || aiOn) ? (
             <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="similar">
               <h2 id="similar" className="text-sm font-semibold text-slate-500">
                 Similar tickets

@@ -1,6 +1,6 @@
 import type { TrendDay } from "@/lib/trend";
 
-const WIDTH = 640;
+const WIDTH = 960;
 const HEIGHT = 220;
 const PAD = { top: 12, right: 8, bottom: 28, left: 28 };
 
@@ -46,7 +46,7 @@ export function TrendChart({ days }: { days: TrendDay[] }) {
               <rect x={x + 1} y={y(d.resolved)} width={barW} height={y(0) - y(d.resolved)} rx={2} className="fill-emerald-500">
                 <title>{`${d.label}: ${d.resolved} resolved`}</title>
               </rect>
-              {i % 2 === days.length % 2 ? (
+              {(days.length - 1 - i) % 2 === 0 ? (
                 <text x={x} y={HEIGHT - 8} textAnchor="middle" className="fill-slate-400 text-[10px]">
                   {d.label}
                 </text>
