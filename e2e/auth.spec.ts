@@ -67,3 +67,23 @@ test.describe("authentication", () => {
     await expect(page).toHaveURL(/\/login/);
   });
 });
+
+test.describe("sign-in lockout", () => {
+  test("blocks an email after five wrong passwords, with the same message for unknown emails", async ({ page }) => {
+    // An address with no account: the lockout must not reveal whether it exists.
+    const email = `nobody-${Date.now()}@example.com`;
+    await page.goto("/login");
+
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      await page.getByLabel("Email").fill(email);
+      await page.getByLabel("Password").fill(`wrong-${attempt}`);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect.");
+    }
+
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill("wrong-6");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("alert")).toContainText("Too many failed attempts. Try again in 15 minutes.");
+  });
+});

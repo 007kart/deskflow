@@ -17,6 +17,7 @@ describe("loginSchema", () => {
   it("rejects an invalid email and an empty password", () => {
     expect(loginSchema.safeParse({ email: "nope", password: "x" }).success).toBe(false);
     expect(loginSchema.safeParse({ email: "a@b.co", password: "" }).success).toBe(false);
+    expect(loginSchema.safeParse({ email: `${"a".repeat(160)}@b.co`, password: "x" }).success).toBe(false);
   });
 });
 

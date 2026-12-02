@@ -3,13 +3,14 @@ import { sql } from "drizzle-orm";
 import type { Role } from "@/lib/constants";
 import type { CreateTicketInput } from "@/lib/validation";
 import { db, pool } from "@/server/db";
-import { users } from "@/server/db/schema";
+import { loginAttempts, users } from "@/server/db/schema";
 import { createTicket } from "@/server/services/tickets";
 
 export { db, pool };
 
 export async function resetDb() {
   await db.execute(sql`truncate table ${users} restart identity cascade`);
+  await db.execute(sql`truncate table ${loginAttempts} restart identity`);
 }
 
 export async function makeUser(role: Role, name = `${role} ${randomUUID().slice(0, 6)}`) {

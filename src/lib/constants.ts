@@ -45,3 +45,7 @@ export const EMBEDDING_DIMENSIONS = 1536;
 /** Similar-ticket suggestions need at least this cosine similarity (0 to 1) to be shown. */
 export const MIN_SIMILARITY = 0.35;
 export const SIMILAR_TICKET_LIMIT = 5;
+
+/** Sign-in is blocked for an email after this many failed attempts within the window. */
+export const LOGIN_MAX_ATTEMPTS = 5;
+export const LOGIN_WINDOW_MS = 15 * 60 * 1000;

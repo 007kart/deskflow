@@ -5,7 +5,14 @@ import { redirect } from "next/navigation";
 import { loginSchema, registerSchema } from "@/lib/validation";
 import { endSession, startSession } from "../auth";
 import { ServiceError } from "../errors";
-import { registerCustomer, verifyCredentials } from "../services/users";
+import { formatWait } from "@/lib/rate-limit";
+import {
+  clearFailedLogins,
+  loginLockoutMs,
+  recordFailedLogin,
+  registerCustomer,
+  verifyCredentials,
+} from "../services/users";
 
 export type AuthFormState = {
   errors?: Record<string, string[] | undefined>;
@@ -26,11 +33,22 @@ export async function login(_prev: AuthFormState, formData: FormData): Promise<A
     return { errors: z.flattenError(parsed.error).fieldErrors, values: { email: raw.email } };
   }
 
+  // Applies to every email, registered or not, so the lockout doesn't reveal which accounts exist.
+  const lockedFor = await loginLockoutMs(parsed.data.email);
+  if (lockedFor > 0) {
+    return {
+      message: `Too many failed attempts. Try again in ${formatWait(lockedFor)}.`,
+      values: { email: raw.email },
+    };
+  }
+
   const user = await verifyCredentials(parsed.data.email, parsed.data.password);
   if (!user) {
+    await recordFailedLogin(parsed.data.email);
     return { message: "Email or password is incorrect.", values: { email: raw.email } };
   }
 
+  await clearFailedLogins(parsed.data.email);
   await startSession(user);
   redirect(safeNext(formData.get("next")));
 }

@@ -118,6 +118,17 @@ export const ticketAi = pgTable(
   (t) => [index("ticket_ai_embedding_idx").using("hnsw", t.embedding.op("vector_cosine_ops"))],
 );
 
+/** Failed sign-ins, kept per email (known or not, so the lockout reveals nothing about which accounts exist). */
+export const loginAttempts = pgTable(
+  "login_attempts",
+  {
+    id: serial("id").primaryKey(),
+    email: varchar("email", { length: 160 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("login_attempts_email_created_idx").on(t.email, t.createdAt)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Ticket = typeof tickets.$inferSelect;
 export type Comment = typeof comments.$inferSelect;
