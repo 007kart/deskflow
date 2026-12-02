@@ -44,7 +44,7 @@ export default defineConfig({
       url: `http://localhost:${PORT}/login`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { DATABASE_URL: E2E_DATABASE_URL, SESSION_SECRET, ...AI_ENV },
+      env: { DATABASE_URL: E2E_DATABASE_URL, SESSION_SECRET, DEMO_MODE: "true", ...AI_ENV },
     },
   ],
 });

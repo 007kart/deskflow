@@ -20,7 +20,7 @@ test.describe("authentication", () => {
     await page.getByLabel("Password").fill("wrong-password");
     await page.getByRole("button", { name: "Sign in" }).click();
 
-    await expect(page.getByRole("alert").filter({ hasText: "Email or password is incorrect." })).toBeVisible();
+    await expect(page.locator("form").getByRole("alert").filter({ hasText: "Email or password is incorrect." })).toBeVisible();
     await expect(page.getByLabel("Email")).toHaveValue(ACCOUNTS.agent.email);
   });
 
@@ -57,7 +57,7 @@ test.describe("authentication", () => {
     await page.getByLabel("Work email").fill(ACCOUNTS.customer.email);
     await page.getByLabel("Password").fill("Passw0rd1");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "An account with this email already exists." })).toBeVisible();
+    await expect(page.locator("form").getByRole("alert").filter({ hasText: "An account with this email already exists." })).toBeVisible();
   });
 
   test("signing out ends the session", async ({ page }) => {
@@ -78,12 +78,32 @@ test.describe("sign-in lockout", () => {
       await page.getByLabel("Email").fill(email);
       await page.getByLabel("Password").fill(`wrong-${attempt}`);
       await page.getByRole("button", { name: "Sign in" }).click();
-      await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect.");
+      await expect(page.locator("form").getByRole("alert")).toHaveText("Email or password is incorrect.");
+      // React clears the password field once the action has finished, so this waits for each attempt
+      // to be fully processed (the message alone looks the same every time).
+      await expect(page.getByLabel("Password")).toHaveValue("");
     }
 
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill("wrong-6");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("alert")).toContainText("Too many failed attempts. Try again in 15 minutes.");
+    await expect(page.locator("form").getByRole("alert")).toContainText("Too many failed attempts. Try again in 15 minutes.");
+  });
+});
+
+test.describe("demo mode", () => {
+  test("one click signs in as each role and lands on the right page", async ({ page }) => {
+    await page.goto("/login");
+    await expect(page.getByRole("heading", { name: "Try the demo" })).toBeVisible();
+
+    await page.getByRole("button", { name: /Continue as Support agent/ }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByTestId("current-user")).toHaveText(ACCOUNTS.agent.name);
+    await signOut(page);
+
+    await page.getByRole("button", { name: /Continue as Customer/ }).click();
+    await expect(page).toHaveURL(/\/tickets$/);
+    await expect(page.getByTestId("current-user")).toHaveText(ACCOUNTS.customer.name);
+    await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(0);
   });
 });
