@@ -59,3 +59,8 @@ export function canAssign(
 export function canSeeInternalNotes(viewer: Viewer): boolean {
   return isStaff(viewer.role);
 }
+
+/** AI summaries read internal notes and similar-ticket search spans every ticket, so both are staff only. */
+export function canUseAiAssist(viewer: Viewer): boolean {
+  return isStaff(viewer.role);
+}

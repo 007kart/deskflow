@@ -9,8 +9,16 @@ import {
   timestamp,
   uuid,
   varchar,
+  vector,
 } from "drizzle-orm/pg-core";
-import { CATEGORIES, EVENT_TYPES, PRIORITIES, ROLES, STATUSES } from "../../lib/constants";
+import {
+  CATEGORIES,
+  EMBEDDING_DIMENSIONS,
+  EVENT_TYPES,
+  PRIORITIES,
+  ROLES,
+  STATUSES,
+} from "../../lib/constants";
 
 export const roleEnum = pgEnum("role", ROLES);
 export const statusEnum = pgEnum("ticket_status", STATUSES);
@@ -88,6 +96,26 @@ export const ticketEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("ticket_events_ticket_idx").on(t.ticketId)],
+);
+
+/**
+ * AI data for a ticket, kept apart from `tickets` so the main queries never carry a 1536-float
+ * vector. `embedding` powers similar-ticket search (cosine distance, HNSW index).
+ */
+export const ticketAi = pgTable(
+  "ticket_ai",
+  {
+    ticketId: integer("ticket_id")
+      .primaryKey()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    summary: text("summary"),
+    summaryModel: varchar("summary_model", { length: 80 }),
+    summarizedAt: timestamp("summarized_at", { withTimezone: true }),
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
+    embeddingModel: varchar("embedding_model", { length: 80 }),
+    embeddedAt: timestamp("embedded_at", { withTimezone: true }),
+  },
+  (t) => [index("ticket_ai_embedding_idx").using("hnsw", t.embedding.op("vector_cosine_ops"))],
 );
 
 export type User = typeof users.$inferSelect;

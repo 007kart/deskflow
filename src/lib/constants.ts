@@ -39,3 +39,9 @@ export const CATEGORY_LABELS: Record<Category, string> = {
 };
 
 export const PAGE_SIZE = 10;
+
+/** Output size of OpenAI's text-embedding-3-small, the default embedding model. */
+export const EMBEDDING_DIMENSIONS = 1536;
+/** Similar-ticket suggestions need at least this cosine similarity (0 to 1) to be shown. */
+export const MIN_SIMILARITY = 0.35;
+export const SIMILAR_TICKET_LIMIT = 5;
