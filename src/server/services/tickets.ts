@@ -11,6 +11,7 @@ import {
   type Viewer,
 } from "@/lib/permissions";
 import { computeDueAt } from "@/lib/sla";
+import { buildDailySeries } from "@/lib/trend";
 import type { CommentInput, CreateTicketInput, TicketQuery, UpdateTicketInput } from "@/lib/validation";
 import { canTransition } from "@/lib/workflow";
 import { db } from "../db";
@@ -358,4 +359,26 @@ export async function getDashboardStats(now = new Date()) {
     activeByPriority,
     recentActivity,
   };
+}
+
+/** Tickets created and resolved per day over the last `days` days (zero-filled). */
+export async function getTicketTrend(now = new Date(), days = 14) {
+  const since = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  const day = (column: typeof tickets.createdAt | typeof tickets.resolvedAt) =>
+    sql<string>`to_char(${column} at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`;
+
+  const [created, resolved] = await Promise.all([
+    db
+      .select({ date: day(tickets.createdAt), total: count() })
+      .from(tickets)
+      .where(and(gte(tickets.createdAt, since), lt(tickets.createdAt, new Date(now.getTime() + 1))))
+      .groupBy(day(tickets.createdAt)),
+    db
+      .select({ date: day(tickets.resolvedAt), total: count() })
+      .from(tickets)
+      .where(and(gte(tickets.resolvedAt, since), lt(tickets.resolvedAt, new Date(now.getTime() + 1))))
+      .groupBy(day(tickets.resolvedAt)),
+  ]);
+
+  return buildDailySeries(created, resolved, now, days);
 }

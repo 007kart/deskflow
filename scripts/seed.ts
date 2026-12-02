@@ -197,6 +197,71 @@ const SPECS: Spec[] = [
     ageHours: 2,
     steps: [{ after: 0.5, by: "admin", assign: "priya" }],
   },
+  // Older, finished tickets so the dashboard's 14-day chart has history to show.
+  {
+    by: "vikram",
+    title: "Request: VS Code licence for the new team",
+    description: "Three new developers need the licensed editor extensions installed on their laptops.",
+    priority: "low",
+    category: "software",
+    ageHours: 290,
+    steps: [
+      { after: 3, by: "rahul", status: "in_progress" },
+      { after: 20, by: "rahul", status: "resolved" },
+      { after: 24, by: "vikram", status: "closed" },
+    ],
+  },
+  {
+    by: "neha",
+    title: "Cannot connect to the office printer from my Mac",
+    description: "The Mac finds FLOOR2-HP-01 but jobs fail with a driver error.",
+    priority: "medium",
+    category: "hardware",
+    ageHours: 245,
+    steps: [
+      { after: 2, by: "priya", status: "in_progress" },
+      { after: 5, by: "priya", comment: "Installed the vendor driver. Please try printing again.", internal: false },
+      { after: 9, by: "priya", status: "resolved" },
+      { after: 30, by: "neha", status: "closed" },
+    ],
+  },
+  {
+    by: "siddharth",
+    title: "Shared mailbox missing in Outlook",
+    description: "The support@ shared mailbox disappeared from my Outlook sidebar yesterday.",
+    priority: "medium",
+    category: "access",
+    ageHours: 225,
+    steps: [
+      { after: 1, by: "rahul", status: "in_progress" },
+      { after: 4, by: "rahul", status: "resolved" },
+    ],
+  },
+  {
+    by: "ananya",
+    title: "VPN certificate expires next week",
+    description: "My VPN client shows a warning that the device certificate expires in 6 days.",
+    priority: "high",
+    category: "network",
+    ageHours: 170,
+    steps: [
+      { after: 1, by: "priya", status: "in_progress" },
+      { after: 3, by: "priya", status: "resolved" },
+      { after: 20, by: "ananya", status: "closed" },
+    ],
+  },
+  {
+    by: "vikram",
+    title: "Slack desktop app crashes on start",
+    description: "Slack closes immediately after the splash screen since the last update.",
+    priority: "low",
+    category: "software",
+    ageHours: 100,
+    steps: [
+      { after: 2, by: "rahul", status: "in_progress" },
+      { after: 6, by: "rahul", status: "resolved" },
+    ],
+  },
 ];
 
 async function main() {

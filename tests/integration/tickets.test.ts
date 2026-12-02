@@ -7,6 +7,7 @@ import {
   addComment,
   createTicket,
   getDashboardStats,
+  getTicketTrend,
   getTicket,
   listAssignableUsers,
   listComments,
@@ -429,5 +430,27 @@ describe("getDashboardStats", () => {
     const { recentActivity } = await getDashboardStats();
     expect(recentActivity[0]).toMatchObject({ type: "commented", ticketId: t.id, actorName: "Priya Nair" });
     expect(recentActivity.at(-1)).toMatchObject({ type: "created" });
+  });
+});
+
+describe("getTicketTrend", () => {
+  const now = new Date("2026-12-02T09:00:00Z");
+  const daysAgo = (n: number) => new Date(now.getTime() - n * 24 * HOUR);
+
+  it("counts tickets created and resolved per day and zero-fills the rest", async () => {
+    await makeTicket(alice, {}, daysAgo(0));
+    await makeTicket(alice, {}, daysAgo(0));
+    const older = await makeTicket(alice, {}, daysAgo(3));
+    await updateTicket(agent, older.id, { status: "in_progress" }, daysAgo(2));
+    await updateTicket(agent, older.id, { status: "resolved" }, daysAgo(1));
+    await makeTicket(alice, {}, daysAgo(40)); // outside the 14-day window
+
+    const trend = await getTicketTrend(now, 14);
+    expect(trend).toHaveLength(14);
+    const byDate = Object.fromEntries(trend.map((d) => [d.date, d]));
+    expect(byDate["2026-12-02"].created).toBe(2);
+    expect(byDate["2026-11-29"].created).toBe(1);
+    expect(byDate["2026-12-01"].resolved).toBe(1);
+    expect(trend.reduce((sum, d) => sum + d.created, 0)).toBe(3);
   });
 });

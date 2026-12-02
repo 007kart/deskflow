@@ -3,7 +3,8 @@ import Link from "next/link";
 import { PRIORITIES, PRIORITY_LABELS } from "@/lib/constants";
 import { formatDateTime, ticketKey } from "@/lib/format";
 import { requireStaff } from "@/server/auth";
-import { getDashboardStats } from "@/server/services/tickets";
+import { TrendChart } from "@/components/trend-chart";
+import { getDashboardStats, getTicketTrend } from "@/server/services/tickets";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -29,7 +30,7 @@ function Kpi({ label, value, hint, tone }: { label: string; value: string | numb
 
 export default async function DashboardPage() {
   await requireStaff();
-  const stats = await getDashboardStats();
+  const [stats, trend] = await Promise.all([getDashboardStats(), getTicketTrend()]);
   const maxPriority = Math.max(1, ...stats.activeByPriority.map((p) => p.total));
 
   return (
@@ -57,6 +58,13 @@ export default async function DashboardPage() {
         />
         <Kpi label="Closed" value={stats.closed} />
       </div>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="trend">
+        <h2 id="trend" className="mb-4 text-sm font-semibold text-slate-500">
+          Tickets over the last 14 days
+        </h2>
+        <TrendChart days={trend} />
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

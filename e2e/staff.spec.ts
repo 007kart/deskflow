@@ -13,6 +13,8 @@ test.describe("support staff", () => {
     // The seeded urgent ticket that has been open for 11h is past its 4h deadline.
     await expect(page.locator('[data-kpi="SLA breached"] [data-testid="kpi-value"]')).toHaveText(/^[1-9]/);
     await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tickets over the last 14 days" })).toBeVisible();
+    await expect(page.getByTestId("trend-chart")).toHaveAccessibleName(/\d+ created and \d+ resolved/);
   });
 
   test("agent sees every ticket and the requester column, and can filter", async ({ page }) => {
