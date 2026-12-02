@@ -1,5 +1,6 @@
 import { execSync } from "node:child_process";
 import { Pool } from "pg";
+import { AI_ENV } from "../playwright.config";
 
 // Creates the e2e database if needed, applies migrations and loads the demo data.
 export default async function globalSetup() {
@@ -20,4 +21,6 @@ export default async function globalSetup() {
   const env = { ...process.env, DATABASE_URL: url };
   execSync("npm run db:migrate", { stdio: "inherit", env });
   execSync("npm run db:seed", { stdio: "inherit", env });
+  // Index the seeded tickets (through the stub) so "Similar tickets" has data to search.
+  execSync("npm run ai:embed", { stdio: "inherit", env: { ...env, ...AI_ENV } });
 }

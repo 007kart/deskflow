@@ -2,7 +2,7 @@
 # Load demo data:       docker compose run --rm migrate npm run db:seed
 services:
   db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: deskflow
       POSTGRES_PASSWORD: deskflow
@@ -33,6 +33,8 @@ services:
     environment:
       DATABASE_URL: postgres://deskflow:deskflow@db:5432/deskflow
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env (openssl rand -base64 32)}
+      # Optional: turns on AI summaries and similar-ticket suggestions.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

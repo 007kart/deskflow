@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/007kart/deskflow/actions/workflows/ci.yml/badge.svg)](https://github.com/007kart/deskflow/actions/workflows/ci.yml)
 
-An IT helpdesk and ticketing system. Employees raise tickets, support agents work them against an SLA clock, and admins see how the queue is doing. Built with Next.js (App Router), TypeScript, PostgreSQL and Drizzle ORM.
+An IT helpdesk and ticketing system. Employees raise tickets, support agents work them against an SLA clock, and admins see how the queue is doing. Agents also get an AI summary of each ticket and a list of similar tickets. Built with Next.js (App Router), TypeScript, PostgreSQL (pgvector), Drizzle ORM and the OpenAI API.
 
 ![Ticket queue](docs/screenshots/tickets.png)
 
@@ -19,6 +19,8 @@ An IT helpdesk and ticketing system. Employees raise tickets, support agents wor
 - **Activity log** for every status, priority, assignee and comment change, with the actor and a timestamp.
 - **Search, filters, sorting and pagination** on the ticket list: free text, `DF-0012` ticket keys, status, priority, assignee (me / unassigned), and newest / oldest / due soonest. All state lives in the URL, so views are shareable.
 - **Staff dashboard**: open / in progress / breached / unassigned counts, resolved this week, SLA compliance and average resolution time over the last 30 days, active tickets by priority, and recent activity.
+- **AI summaries** (staff only): one click turns a ticket and its conversation into a short recap using the OpenAI chat API. The summary is stored and can be refreshed.
+- **Similar tickets** (staff only): each ticket's title and description is embedded with the OpenAI embeddings API and stored in a pgvector column. The ticket page lists the closest matches by cosine similarity, so agents can reuse earlier fixes. See [AI features](#ai-features).
 - **REST API** next to the UI (see below), using the same service layer and permission checks.
 
 ## Tech stack
@@ -27,7 +29,8 @@ An IT helpdesk and ticketing system. Employees raise tickets, support agents wor
 | --- | --- |
 | Framework | Next.js 16 (App Router, Server Components, Server Actions, `proxy.ts`), React 19 |
 | Language | TypeScript (strict) |
-| Database | PostgreSQL 16 with Drizzle ORM and SQL migrations |
+| Database | PostgreSQL 16 with Drizzle ORM and SQL migrations, pgvector for embeddings (HNSW index, cosine distance) |
+| AI | OpenAI API over plain `fetch`: chat completions for summaries, `text-embedding-3-small` for similarity |
 | Validation | Zod 4, shared by forms and the REST API |
 | Auth | Email + password (bcrypt), signed HttpOnly session cookie (JWT, HS256, 7 days) via `jose` |
 | Styling | Tailwind CSS 4, system font stack |
@@ -77,16 +80,17 @@ A few decisions worth knowing about:
 
 ## Getting started
 
-You need Node.js 20.9+ and a PostgreSQL 14+ database.
+You need Node.js 20.9+ and a PostgreSQL 14+ database with the [pgvector](https://github.com/pgvector/pgvector) extension available (the first migration runs `CREATE EXTENSION vector`; Neon, Supabase and RDS offer it, and Docker users can use the `pgvector/pgvector:pg16` image).
 
 ```bash
 git clone https://github.com/007kart/deskflow.git
 cd deskflow
 npm install
 
-cp .env.example .env          # then set DATABASE_URL and SESSION_SECRET
+cp .env.example .env          # then set DATABASE_URL and SESSION_SECRET (and OPENAI_API_KEY for AI)
 npm run db:migrate            # create the tables
 npm run db:seed               # optional: demo users and tickets
+npm run ai:embed              # optional: index existing tickets for "similar tickets" (needs OPENAI_API_KEY)
 npm run dev                   # http://localhost:3000
 ```
 
@@ -127,11 +131,12 @@ Compose starts PostgreSQL, applies the migrations in a one-off `migrate` contain
 | `npm run db:generate` | Generate a SQL migration after changing `schema.ts` |
 | `npm run db:migrate` | Apply migrations |
 | `npm run db:seed` | Load demo data |
+| `npm run ai:embed` | Embed every ticket that has no embedding yet (needs `OPENAI_API_KEY`) |
 
 ### Running the tests
 
 - **Unit and component tests** cover the workflow, permission and SLA rules, validation schemas, session tokens, and components (badges, pagination, filters, forms).
-- **Integration tests** run the services and REST route handlers against PostgreSQL. They default to `postgres://postgres:postgres@localhost:5432/deskflow_test`; override with `TEST_DATABASE_URL`. The database must exist; migrations are applied automatically. They cover visibility rules, every permission branch, transitions, SLA recalculation, search escaping, pagination, atomic rollback, concurrent updates and dashboard maths.
+- **Integration tests** run the services and REST route handlers against PostgreSQL with the pgvector extension. They default to `postgres://postgres:postgres@localhost:5432/deskflow_test`; override with `TEST_DATABASE_URL`. The database must exist; migrations are applied automatically. They cover visibility rules, every permission branch, transitions, SLA recalculation, search escaping, pagination, atomic rollback, concurrent updates and dashboard maths.
 - **End-to-end tests** build and start the app on port 3100 against a separate database (`E2E_DATABASE_URL`, default `deskflow_e2e`, created automatically), seed it, and drive the UI as each role. Run `npm run build` first. Locally they use your installed Chrome; run `npx playwright install chromium` and set `PW_CHANNEL=` (empty) to use Playwright's Chromium instead.
 
 ## REST API
@@ -146,12 +151,28 @@ JSON over HTTP, authenticated with the same session cookie as the UI (sign in at
 | `GET /api/tickets/:id` | Ticket with its comments and activity |
 | `PATCH /api/tickets/:id` | Update `status`, `priority` and/or `assigneeId` |
 | `POST /api/tickets/:id/comments` | Add a comment: `body`, optional `isInternal` |
+| `GET /api/tickets/:id/summary` | The stored AI summary, or `null` (staff only) |
+| `POST /api/tickets/:id/summary` | Generate or refresh the AI summary (staff only) |
+| `GET /api/tickets/:id/similar` | Up to 5 similar tickets with a `similarity` score (staff only) |
 
-Status codes: `401` not signed in, `404` ticket missing or not visible to you, `403` not allowed to do that, `422` invalid input or an invalid status transition.
+Status codes: `401` not signed in, `404` ticket missing or not visible to you, `403` not allowed to do that, `422` invalid input or an invalid status transition, `503` the AI service is not configured or did not answer.
+
+## AI features
+
+Both features are optional. Without `OPENAI_API_KEY` the app runs normally, the summary panel says AI is off, and nothing calls OpenAI.
+
+- **Summaries.** Staff click "Generate summary" on a ticket. The title, description and up to the 20 newest comments (internal notes included, since only staff can see the result) are sent to the chat model (`OPENAI_CHAT_MODEL`, default `gpt-4o-mini`), and the answer is stored in `ticket_ai`.
+- **Similar tickets.** When a ticket is created, its title and description are embedded after the response is sent (Next.js `after`), so creating a ticket never waits on OpenAI, and a failure is logged rather than shown. Use `npm run ai:embed` for tickets that existed before AI was turned on. The ticket page then runs a cosine-distance query against the HNSW index, excludes the ticket itself and keeps matches of at least 35% similarity. Searching only reads stored vectors, so it keeps working if the key is removed.
+- **Privacy.** Ticket text is sent to OpenAI when these features are on. Customers can't see the summary or the similar list and can't call the endpoints. Provider errors are mapped to a generic `503` message and the response body is never echoed.
+- **Changing the embedding model.** The column is `vector(1536)`. A model with another size needs a new migration, and old vectors from a different model aren't comparable, so re-embed after switching.
+
+### How the AI code is tested
+
+CI has no OpenAI key, so the tests run the real HTTP client against a small local stub of the two endpoints (`tests/support/fake-openai.ts`) and the real pgvector queries against PostgreSQL. The stub's "embeddings" are hashed bags of words: they prove the ranking, thresholds, permissions, storage and failure handling, but they are not semantic embeddings. Nothing in this repo has been run against the live OpenAI API, so check summaries and match quality with your own key before relying on them.
 
 ## Data model
 
-`users` (role: customer / agent / admin), `tickets` (status, priority, category, requester, assignee, `due_at`, `resolved_at`), `comments` (with an `is_internal` flag) and `ticket_events` (the activity log). Indexes cover status, requester, assignee and due date. See `src/server/db/schema.ts`.
+`users` (role: customer / agent / admin), `tickets` (status, priority, category, requester, assignee, `due_at`, `resolved_at`), `comments` (with an `is_internal` flag), `ticket_events` (the activity log) and `ticket_ai` (stored summary and a `vector(1536)` embedding per ticket). Indexes cover status, requester, assignee and due date. See `src/server/db/schema.ts`.
 
 ## Regenerating the screenshots
 
