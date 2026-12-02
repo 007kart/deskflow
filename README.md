@@ -10,6 +10,15 @@ An IT helpdesk and ticketing system. Employees raise tickets, support agents wor
 | --- | --- |
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Ticket detail](docs/screenshots/ticket-detail.png) |
 
+## Highlights
+
+- **Role-based access** for customers, agents and admins, enforced in one service layer that the UI, Server Actions and REST API all share.
+- **Correct under concurrency**: ticket updates run in a transaction with a row lock, and a rejected change rolls back its activity log too.
+- **Tested at every level**: unit and component tests, integration tests against real PostgreSQL with pgvector, and Playwright end-to-end tests, all run in CI.
+- **Secure by default**: bcrypt, signed HttpOnly session cookies, Zod validation on every input, a database-backed sign-in lockout, and "not found" instead of "forbidden" so ids can't be probed.
+- **Optional AI assist**: ticket summaries and similar-ticket search with OpenAI and pgvector. See [AI features](#ai-features).
+- A short [architecture write-up](docs/ARCHITECTURE.md) with diagrams of the layers, the data model, a request and the trade-offs.
+
 ## Features
 
 - **Three roles** with different views: customers see only their own tickets, agents work the whole queue, admins can also assign work to anyone and reopen closed tickets.
@@ -18,7 +27,7 @@ An IT helpdesk and ticketing system. Employees raise tickets, support agents wor
 - **Internal notes** that only staff can see, filtered out of the comments, the activity log and the API for customers.
 - **Activity log** for every status, priority, assignee and comment change, with the actor and a timestamp.
 - **Search, filters, sorting and pagination** on the ticket list: free text, `DF-0012` ticket keys, status, priority, assignee (me / unassigned), and newest / oldest / due soonest. All state lives in the URL, so views are shareable.
-- **Staff dashboard**: open / in progress / breached / unassigned counts, resolved this week, SLA compliance and average resolution time over the last 30 days, active tickets by priority, and recent activity.
+- **Staff dashboard**: open / in progress / breached / unassigned counts, resolved this week, SLA compliance and average resolution time over the last 30 days, a 14-day created-vs-resolved chart, active tickets by priority, and recent activity.
 - **AI summaries** (staff only): one click turns a ticket and its conversation into a short recap using the OpenAI chat API. The summary is stored and can be refreshed.
 - **Similar tickets** (staff only): each ticket's title and description is embedded with the OpenAI embeddings API and stored in a pgvector column. The ticket page lists the closest matches by cosine similarity, so agents can reuse earlier fixes. See [AI features](#ai-features).
 - **REST API** next to the UI (see below), using the same service layer and permission checks.
@@ -32,7 +41,7 @@ An IT helpdesk and ticketing system. Employees raise tickets, support agents wor
 | Database | PostgreSQL 16 with Drizzle ORM and SQL migrations, pgvector for embeddings (HNSW index, cosine distance) |
 | AI | OpenAI API over plain `fetch`: chat completions for summaries, `text-embedding-3-small` for similarity |
 | Validation | Zod 4, shared by forms and the REST API |
-| Auth | Email + password (bcrypt), signed HttpOnly session cookie (JWT, HS256, 7 days) via `jose` |
+| Auth | Email + password (bcrypt), signed HttpOnly session cookie (JWT, HS256, 7 days) via `jose`, sign-in lockout after 5 failures |
 | Styling | Tailwind CSS 4, system font stack |
 | Tests | Vitest + React Testing Library, Vitest integration tests against real Postgres, Playwright end-to-end |
 | Tooling | ESLint, GitHub Actions, Docker / Docker Compose |
@@ -63,7 +72,7 @@ A few decisions worth knowing about:
 - **Authorisation hides, it doesn't tell.** Asking for a ticket you may not see returns "not found", not "forbidden", so ticket ids can't be probed.
 - **Concurrency-safe updates.** `updateTicket` runs in a transaction and locks the row (`SELECT … FOR UPDATE`), so two agents acting on the same ticket can't both record the same transition. A rejected change rolls back everything in the same request.
 - **The session is checked against the database** on each request, so deleting a user or changing a role takes effect immediately instead of waiting for a token to expire.
-- **Login doesn't reveal which emails exist**: a password comparison runs even for unknown users, and the error message is the same.
+- **Login doesn't reveal which emails exist**: a password comparison runs even for unknown users, and the error message is the same. After 5 failed attempts in 15 minutes an email is locked for the rest of the window, and that applies to unknown emails too.
 
 ### Roles
 
@@ -97,6 +106,8 @@ npm run dev                   # http://localhost:3000
 Generate a session secret with `openssl rand -base64 32`. It must be at least 32 characters.
 
 ### Demo accounts
+
+Set `DEMO_MODE=true` to show one-click "Continue as Admin / Agent / Customer" buttons on the sign-in page (use it for a hosted demo only).
 
 After `npm run db:seed`, every account uses the password `Demo@1234`.
 
@@ -172,7 +183,7 @@ CI has no OpenAI key, so the tests run the real HTTP client against a small loca
 
 ## Data model
 
-`users` (role: customer / agent / admin), `tickets` (status, priority, category, requester, assignee, `due_at`, `resolved_at`), `comments` (with an `is_internal` flag), `ticket_events` (the activity log) and `ticket_ai` (stored summary and a `vector(1536)` embedding per ticket). Indexes cover status, requester, assignee and due date. See `src/server/db/schema.ts`.
+`users` (role: customer / agent / admin), `tickets` (status, priority, category, requester, assignee, `due_at`, `resolved_at`), `comments` (with an `is_internal` flag), `ticket_events` (the activity log), `login_attempts` (failed sign-ins) and `ticket_ai` (stored summary and a `vector(1536)` embedding per ticket). Indexes cover status, requester, assignee and due date. See `src/server/db/schema.ts`.
 
 ## Regenerating the screenshots
 
