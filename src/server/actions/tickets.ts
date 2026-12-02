@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { commentSchema, createTicketSchema, updateTicketSchema } from "@/lib/validation";
 import { requireUser } from "../auth";
 import { ServiceError } from "../errors";
+import { embedInBackground } from "../services/ai";
 import { addComment, createTicket, updateTicket } from "../services/tickets";
 
 export type FormState = {
@@ -29,6 +30,7 @@ export async function createTicketAction(_prev: FormState, formData: FormData): 
   }
 
   const ticket = await createTicket(user, parsed.data);
+  embedInBackground(ticket.id);
   revalidatePath("/tickets");
   redirect(`/tickets/${ticket.id}`);
 }

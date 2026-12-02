@@ -9,6 +9,7 @@ import {
   canChangePriority,
   canChangeStatus,
   canSeeInternalNotes,
+  canUseAiAssist,
   isStaff,
 } from "@/lib/permissions";
 import { requireUser } from "@/server/auth";
@@ -19,7 +20,9 @@ import {
   listComments,
   listEvents,
 } from "@/server/services/tickets";
+import { findSimilarTickets, getSummary, isAiConfigured } from "@/server/services/ai";
 import { CommentForm } from "./comment-form";
+import { SummaryPanel } from "./summary-panel";
 import { TicketControls } from "./ticket-controls";
 
 export async function generateMetadata({ params }: PageProps<"/tickets/[id]">): Promise<Metadata> {
@@ -50,10 +53,13 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[id]">)
   }
 
   const staff = isStaff(user.role);
-  const [comments, events, assignable] = await Promise.all([
+  const showAi = canUseAiAssist(user);
+  const [comments, events, assignable, summary, similar] = await Promise.all([
     listComments(user, id),
     listEvents(user, id),
     staff ? listAssignableUsers() : Promise.resolve([]),
+    showAi ? getSummary(user, id) : Promise.resolve(null),
+    showAi ? findSimilarTickets(user, id) : Promise.resolve(null),
   ]);
 
   const statusOptions = STATUSES.filter((s) => s !== ticket.status && canChangeStatus(user, ticket, s));
@@ -90,6 +96,23 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[id]">)
             <h2 className="text-sm font-semibold text-slate-500">Description</h2>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{ticket.description}</p>
           </section>
+
+          {showAi ? (
+            <section
+              className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-6 shadow-sm"
+              aria-labelledby="ai-summary-heading"
+            >
+              <h2 id="ai-summary-heading" className="mb-3 text-sm font-semibold text-indigo-900">
+                AI summary
+              </h2>
+              <SummaryPanel
+                ticketId={ticket.id}
+                summary={summary?.summary ?? null}
+                summarizedAt={summary?.summarizedAt ?? null}
+                enabled={isAiConfigured()}
+              />
+            </section>
+          ) : null}
 
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="conversation">
             <h2 id="conversation" className="text-sm font-semibold text-slate-500">
@@ -179,6 +202,31 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[id]">)
               <p className="text-sm text-slate-500">No actions available right now.</p>
             ) : null}
           </section>
+
+          {showAi && similar ? (
+            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="similar">
+              <h2 id="similar" className="text-sm font-semibold text-slate-500">
+                Similar tickets
+              </h2>
+              {!similar.indexed ? (
+                <p className="mt-3 text-sm text-slate-500">This ticket hasn&apos;t been indexed yet.</p>
+              ) : similar.items.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-500">No similar tickets found.</p>
+              ) : (
+                <ul className="mt-3 space-y-3 text-sm" data-testid="similar-tickets">
+                  {similar.items.map((t) => (
+                    <li key={t.id}>
+                      <Link href={`/tickets/${t.id}`} className="font-medium text-indigo-700 hover:underline">
+                        <span className="mr-1 font-mono text-xs text-slate-400">{ticketKey(t.id)}</span>
+                        {t.title}
+                      </Link>
+                      <p className="text-xs text-slate-400">{Math.round(t.similarity * 100)}% match</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
 
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-labelledby="activity">
             <h2 id="activity" className="text-sm font-semibold text-slate-500">
